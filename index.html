@@ -1,86 +1,183 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#a9ddff">
-  <link rel="icon" href="data:,">
-  <title>Valentine Island</title>
-  <style>
-    :root { font-family: "Comic Sans MS", "Chalkboard SE", system-ui, sans-serif; color: #453b4b; }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #a9ddff; }
-    body { user-select: none; -webkit-user-select: none; }
-    #game, #game canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-    #start {
-      position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 20px; text-align: center;
-      background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.82), rgba(235,163,203,.82));
-      transition: opacity .45s;
-    }
-    #start.hide { opacity: 0; pointer-events: none; }
-    h1 { margin: 0; color: #e65086; font-size: clamp(42px, 9vw, 100px); text-shadow: 0 5px #fff, 0 9px rgba(0,0,0,.12); }
-    #play { border: 0; border-radius: 50%; width: 112px; height: 112px; background: #54b86a; color: white; font-size: 46px; box-shadow: 0 7px #338846; }
-    #start p { margin: 0 18px; font-size: clamp(17px, 3vw, 24px); }
-    #prompt, #message {
-      position: fixed; z-index: 2; left: 50%; transform: translateX(-50%);
-      border: 4px solid white; border-radius: 24px; background: rgba(255,255,255,.92);
-      box-shadow: 0 4px rgba(0,0,0,.14); padding: 10px 18px; text-align: center;
-      font-size: clamp(16px, 2.2vw, 24px); font-weight: 700;
-    }
-    #prompt { bottom: max(22px, env(safe-area-inset-bottom)); min-width: 180px; }
-    #prompt:empty { display: none; }
-    #message { top: max(18px, env(safe-area-inset-top)); opacity: 0; transition: opacity .25s; pointer-events: none; }
-    #message.show { opacity: 1; }
-    #controls { position: fixed; inset: 0; z-index: 3; pointer-events: none; display: none; }
-    .pad, .actions { position: absolute; bottom: max(18px, env(safe-area-inset-bottom)); display: grid; gap: 8px; pointer-events: auto; }
-    .pad { left: max(16px, env(safe-area-inset-left)); grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(2, 54px); }
-    .actions { right: max(16px, env(safe-area-inset-right)); grid-template-columns: 64px; }
-    .control {
-      border: 3px solid white; border-radius: 18px; background: rgba(255,255,255,.78);
-      color: #53465b; font-size: 24px; font-weight: 800; touch-action: none;
-      box-shadow: 0 3px rgba(0,0,0,.12);
-    }
-    .pad [data-key="ArrowUp"] { grid-column: 2; }
-    .pad [data-key="ArrowLeft"] { grid-column: 1; grid-row: 2; }
-    .pad [data-key="ArrowDown"] { grid-column: 2; grid-row: 2; }
-    .pad [data-key="ArrowRight"] { grid-column: 3; grid-row: 2; }
-    .actions .control { width: 64px; height: 64px; border-radius: 50%; background: rgba(235,91,140,.82); color: white; }
-    body.started #controls { display: block; }
-    @media (pointer: fine) and (min-width: 900px) { #controls { display: none !important; } }
-    @media (max-height: 430px) {
-      .pad { grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 44px); }
-      .actions .control { width: 52px; height: 52px; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Valentine Island</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd8ff; cursor: none; user-select: none;
+    font-family: "Comic Sans MS", "Chalkboard SE", "Comic Neue", system-ui, sans-serif; }
+  #game, #game canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #game { touch-action: none; }
+
+  /* star jar */
+  #jar { position: fixed; top: 18px; left: 18px; display: flex; align-items: center; gap: 12px;
+    background: rgba(255,255,255,.85); border-radius: 24px; padding: 10px 18px 10px 12px;
+    box-shadow: 0 4px 0 rgba(0,0,0,.12); }
+  #jar .glass { position: relative; width: 44px; height: 58px; border: 4px solid #8a5a3b; border-top-width: 8px;
+    border-radius: 10px 10px 16px 16px; background: #eaf7ff; overflow: hidden; }
+  #jar-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(#ffe066, #ffb703);
+    transition: height .4s cubic-bezier(.3,1.6,.5,1); }
+  #jar .star { width: 46px; height: 46px; }
+  #jar-count { font-size: 40px; font-weight: bold; color: #e08a00; min-width: 1.2em; text-align: center;
+    text-shadow: 0 2px 0 #fff; }
+  #jar .of { font-size: 22px; color: #a77; }
+  #jar.bump { animation: bump .45s; }
+  #jar.party { animation: party .6s infinite; }
+  @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.25) rotate(-4deg); } 100% { transform: scale(1); } }
+  @keyframes party { 0%,100% { transform: rotate(-5deg) scale(1.1); } 50% { transform: rotate(5deg) scale(1.2); } }
+
+  /* music and day/night buttons: a row under the star jar (top left) */
+  #toggles { position: fixed; left: 18px; top: 116px; display: flex; gap: 10px; z-index: 2; }
+  #toggles > div { width: 46px; height: 46px; border-radius: 50%; background: rgba(255,255,255,.88);
+    display: grid; place-items: center; font-size: 26px; box-shadow: 0 4px 0 rgba(0,0,0,.12); cursor: pointer; }
+  #music { color: #c77dff; }
+  #music.off { opacity: .4; text-decoration: line-through; }
+  #daynight { color: #e0a000; }
+
+  /* map + face bubbles (top right) */
+  #bubbles { position: fixed; top: 18px; right: 18px; display: flex; gap: 14px; align-items: flex-start; pointer-events: none; }
+  .bubble { border-radius: 50%; overflow: hidden; background: #fff; border: 6px solid #fff;
+    box-shadow: 0 5px 0 rgba(0,0,0,.14), 0 0 0 3px rgba(47,143,216,.35); }
+  .bubble canvas { display: block; width: 100%; height: 100%; }
+  #map { width: clamp(150px, 24vmin, 260px); height: clamp(150px, 24vmin, 260px); }
+  #face { width: clamp(96px, 14vmin, 150px); height: clamp(96px, 14vmin, 150px); margin-top: 6px; }
+  #face.pop { animation: facepop .45s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes facepop { 0% { transform: scale(.85) rotate(-6deg); } 100% { transform: scale(1) rotate(0); } }
+
+  /* start screen */
+  #start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.55), rgba(159,216,255,.75)); transition: opacity .6s;
+    cursor: pointer; }
+  #start.hide { opacity: 0; pointer-events: none; }
+  #start h1 { margin: 0; font-size: clamp(56px, 11vw, 140px); letter-spacing: 2px; line-height: 1;
+    color: #ff4b3e; text-shadow: 0 6px 0 #fff, 0 10px 0 rgba(0,0,0,.12); }
+  #start h1 span:nth-child(2n) { color: #2fb5ff; } #start h1 span:nth-child(3n) { color: #ffb703; } #start h1 span:nth-child(5n) { color: #3f9e45; }
+  #start h1 span { display: inline-block; animation: wob 2.2s ease-in-out infinite; }
+  @keyframes wob { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-10px) rotate(3deg); } }
+  #play { margin-top: 34px; width: 130px; height: 130px; border-radius: 50%; background: #3f9e45; display: grid; place-items: center;
+    box-shadow: 0 8px 0 #2b6e30; animation: pulse 1.2s ease-in-out infinite; }
+  #play::after { content: ''; margin-left: 14px; border-left: 52px solid #fff; border-top: 32px solid transparent; border-bottom: 32px solid transparent; }
+  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+  .keys { margin-top: 36px; display: flex; gap: 36px; align-items: flex-end; flex-wrap: wrap; justify-content: center; color: #345; font-size: 18px; }
+  .keys .grp { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .k { display: inline-grid; place-items: center; min-width: 46px; height: 46px; padding: 0 8px; border-radius: 10px; background: #fff;
+    box-shadow: 0 4px 0 #9ab; font-size: 22px; font-weight: bold; color: #345; margin: 2px; }
+  .arrows { display: grid; grid-template-columns: repeat(3, 50px); grid-template-rows: 50px 50px; justify-items: center; }
+  .arrows .up { grid-column: 2; } .arrows .l { grid-column: 1; grid-row: 2; } .arrows .d { grid-column: 2; grid-row: 2; } .arrows .r { grid-column: 3; grid-row: 2; }
+  .parent { position: fixed; bottom: 14px; left: 0; right: 0; text-align: center; color: #456; font-size: 14px; opacity: .8; }
+  .touch-controls { position: fixed; inset: 0; z-index: 4; visibility: hidden; pointer-events: none; }
+  body.started .touch-controls { visibility: visible; }
+  /* steering stick: drag the knob any way, further = faster */
+  #stick { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom));
+    width: clamp(120px, 30vmin, 150px); height: clamp(120px, 30vmin, 150px); border-radius: 50%; pointer-events: auto; touch-action: none;
+    background: radial-gradient(circle, rgba(255,255,255,.18) 0 35%, rgba(36,105,154,.38) 36% 100%);
+    border: 3px solid rgba(255,255,255,.85); box-shadow: 0 4px 0 rgba(0,0,0,.18); display: grid; place-items: center; }
+  #stick .knob { width: 44%; height: 44%; border-radius: 50%; background: rgba(255,255,255,.92);
+    box-shadow: 0 3px 0 rgba(0,0,0,.25), inset 0 -4px 0 rgba(47,143,216,.35); transition: transform .12s ease-out; pointer-events: none; }
+  #stick.active .knob { transition: none; background: #fff; }
+  .touch-actions { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom));
+    display: flex; align-items: flex-end; gap: 14px; pointer-events: auto; }
+  .touch-actions .touch-button { width: clamp(66px, 17vw, 88px); height: clamp(66px, 17vw, 88px); border-radius: 50%; }
+  .touch-actions [data-action="jump"] { background: rgba(228,135,20,.82); }
+  .touch-actions [data-action="use"] { background: rgba(55,145,67,.84); }
+  .touch-actions [data-action="run"] { background: rgba(214,64,120,.8); align-self: flex-start; margin-bottom: 34px; }
+  @media (pointer: fine) and (min-width: 900px) { .touch-controls { display: none; } }
+  @media (max-height: 430px) {
+    .touch-actions .touch-button { width: 62px; height: 62px; }
+  }
+
+  /* ---------- phone / tablet layout (html.mobile): small HUD, no keyboard hints ---------- */
+  .tap-hint { display: none; }
+  html.mobile #jar { top: 8px; left: max(8px, env(safe-area-inset-left)); gap: 6px; padding: 4px 10px 4px 6px; border-radius: 14px; }
+  html.mobile #jar .glass { width: 18px; height: 24px; border-width: 2px; border-top-width: 4px; border-radius: 5px 5px 8px 8px; }
+  html.mobile #jar .star { width: 20px; height: 20px; }
+  html.mobile #jar-count { font-size: 20px; }
+  html.mobile #bubbles { top: 8px; right: max(8px, env(safe-area-inset-right)); gap: 6px; }
+  html.mobile .bubble { border-width: 3px; box-shadow: 0 2px 0 rgba(0,0,0,.14), 0 0 0 2px rgba(47,143,216,.35); }
+  html.mobile #map { width: clamp(72px, 22vmin, 110px); height: clamp(72px, 22vmin, 110px); }
+  html.mobile #face { width: clamp(44px, 13vmin, 64px); height: clamp(44px, 13vmin, 64px); margin-top: 2px; }
+  html.mobile #toggles { top: 84px; left: max(8px, env(safe-area-inset-left)); gap: 8px; }
+  html.mobile #toggles > div { width: 36px; height: 36px; font-size: 18px; }
+  html.mobile body:not(.started) #jar, html.mobile body:not(.started) #bubbles,
+  html.mobile body:not(.started) #toggles { visibility: hidden; }
+  html.mobile .keys, html.mobile .parent { display: none; }
+  html.mobile #start h1 { font-size: min(11vw, 20vh); }
+  html.mobile #play { margin-top: min(34px, 6vh); width: min(110px, 28vh); height: min(110px, 28vh); }
+  html.mobile #play::after { border-left-width: min(44px, 11vh); border-top-width: min(27px, 7vh); border-bottom-width: min(27px, 7vh); }
+  html.mobile .tap-hint { display: block; margin-top: min(22px, 4vh); font-size: 22px; color: #345; }
+  html.mobile .touch-actions { right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); }
+  html.mobile .touch-button { font-size: 24px; border-width: 2px; border-radius: 16px; background: rgba(36,105,154,.55); }
+  html.mobile .touch-actions .touch-button { width: 66px; height: 66px; border-radius: 50%; }
+  html.mobile .touch-actions [data-action="jump"] { background: rgba(228,135,20,.7); }
+  html.mobile .touch-actions [data-action="use"] { background: rgba(55,145,67,.72); }
+  html.mobile .touch-actions [data-action="run"] { background: rgba(214,64,120,.7); }
+  html.mobile #stick { left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); }
+</style>
+<script>
+  // phones/tablets (and the Android app) get the touch layout
+  if (window.Capacitor || matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('mobile');
+</script>
 </head>
 <body>
-  <div id="game"></div>
-  <div id="message" aria-live="polite"></div>
-  <div id="prompt"></div>
-  <div id="controls" aria-label="Touch controls">
-    <div class="pad">
-      <button class="control" data-key="ArrowUp" aria-label="Forward">↑</button>
-      <button class="control" data-key="ArrowLeft" aria-label="Turn left">←</button>
-      <button class="control" data-key="ArrowDown" aria-label="Back">↓</button>
-      <button class="control" data-key="ArrowRight" aria-label="Turn right">→</button>
-    </div>
-    <div class="actions">
-      <button class="control" data-key="Space" aria-label="Jump">★</button>
-      <button class="control" data-key="Enter" aria-label="Play or ride">↵</button>
-    </div>
+<div id="game"></div>
+
+<div id="jar">
+  <div class="glass"><div id="jar-fill"></div></div>
+  <svg class="star" viewBox="0 0 24 24"><path fill="#ff4d79" stroke="#c42d5a" stroke-width="1.2" stroke-linejoin="round" d="M12 20.5C6 16 2.5 12.8 2.5 8.6 2.5 5.6 4.8 3.5 7.6 3.5 9.4 3.5 11 4.5 12 6c1-1.5 2.6-2.5 4.4-2.5 2.8 0 5.1 2.1 5.1 5.1 0 4.2-3.5 7.4-9.5 11.9z"/></svg>
+  <span id="jar-count">0</span>
+</div>
+<div id="bubbles">
+  <div id="face" class="bubble"><canvas id="face-canvas"></canvas></div>
+  <div id="map" class="bubble"><canvas id="map-canvas"></canvas></div>
+</div>
+<div id="toggles">
+  <div id="music" role="button" aria-label="Music on or off" title="Music (M)">♪</div>
+  <div id="daynight" role="button" aria-label="Day or night" title="Day or night (N)">☀</div>
+</div>
+<div class="touch-controls" aria-label="Touch controls">
+  <div id="stick" aria-label="Walk and steer"><div class="knob"></div></div>
+  <div class="touch-actions">
+    <button class="touch-button run" data-action="run" aria-label="Run">
+      <svg viewBox="0 0 24 24" width="60%" height="60%"><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l5 5-5 5"/><path d="M12 7l5 5-5 5"/></g></svg>
+    </button>
+    <button class="touch-button" data-action="jump" aria-label="Jump">♥</button>
+    <button class="touch-button" data-action="use" aria-label="Play or ride">↵</button>
   </div>
-  <div id="start">
-    <h1>Valentine Island</h1>
-    <button id="play" aria-label="Start game">▶</button>
-    <p>Press any key or tap to explore!</p>
-    <p>Arrows / WASD to walk · Space to jump · Enter to play</p>
+</div>
+
+<div id="start">
+  <h1><span>V</span><span>a</span><span>l</span><span>e</span><span>n</span><span>t</span><span>i</span><span>n</span><span>e</span>&nbsp;<span>I</span><span>s</span><span>l</span><span>a</span><span>n</span><span>d</span></h1>
+  <div id="play"></div>
+  <div class="tap-hint">Tap to play</div>
+  <div class="keys">
+    <div class="grp"><div class="arrows"><span class="k up">↑</span><span class="k l">←</span><span class="k d">↓</span><span class="k r">→</span></div>walk</div>
+    <div class="grp"><span class="k" style="min-width:180px">SPACE</span>jump</div>
+    <div class="grp"><span class="k">ENTER ⏎</span>play / ride</div>
   </div>
-  <script src="lib/three.min.js"></script>
-  <script src="js/core.js"></script>
-  <script src="js/world.js"></script>
-  <script src="js/activities.js"></script>
-  <script src="js/vehicles.js"></script>
-  <script src="js/main.js"></script>
+  <div class="parent">Press any key to start · Grown-ups: H = go home · M = music on/off · N = day/night · Ctrl+Q = quit</div>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/input.js"></script>
+<script src="js/world.js"></script>
+<script src="js/player.js"></script>
+<script src="js/camera.js"></script>
+<script src="js/village.js"></script>
+<script src="js/park.js"></script>
+<script src="js/farm.js"></script>
+<script src="js/forest.js"></script>
+<script src="js/nature.js"></script>
+<script src="js/beach.js"></script>
+<script src="js/vehicles.js"></script>
+<script src="js/horse.js"></script>
+<script src="js/train.js"></script>
+<script src="js/stars.js"></script>
+<script src="js/daynight.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/valentine.js"></script>
+<script src="js/main.js"></script>
 </body>
 </html>

@@ -1,0 +1,10 @@
+{
+  "name": "valentine-island",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Valentine Island: a small offline 3D island game for a four-year-old.",
+  "scripts": {
+    "dev": "python3 -m http.server 8000",
+    "start": "npm run dev"
+  }
+}

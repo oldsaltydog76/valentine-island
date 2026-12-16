@@ -1,10 +1,15 @@
 # Valentine Island
 
-A small, standalone island game for a four-year-old. It follows the bright, friendly, no-fail feel of Donny's Life, while keeping its own world, app entry point, assets, and project configuration.
+A small, cosy 3D island game for a four-year-old. It's keyboard and touch friendly, runs offline in the browser, and has no way to fail.
+
+The engine and island are ported from Donny's Life (same island size and features). Valentine's own theme and content are still to come.
 
 ## Run
 
-Open `index.html` in a browser. The game and its Three.js library are bundled locally, so it works without a network connection.
+- `npm run dev` serves the folder at http://localhost:8000 (needs Python 3), then open that address.
+- Or open `index.html` directly in a browser. The game and its Three.js library are bundled locally, so it works without a network connection.
+
+The first key press or tap starts the game.
 
 ## Controls
 
@@ -12,29 +17,21 @@ Open `index.html` in a browser. The game and its Three.js library are bundled lo
 |---|---|
 | Up / Down or W / S | Walk forward / back |
 | Left / Right or A / D | Turn |
-| Space | Jump |
-| Enter or E | Play, ride, get in / out |
 | Shift | Run |
+| Space | Jump (honks the horn in a car) |
+| Enter | Play, ride, get in / out |
+| H | Grown-up key: back home |
+| M | Music on / off |
+| N | Grown-up key: day / cosy moonlit night |
+| Ctrl+Q | Grown-up key: quit |
 
 Touch controls appear on phones and tablets.
 
-## Island
-
-- **Town hub:** A fountain and four little houses.
-- **Petting zoo:** A bunny, sheep, and pig react when Donny visits.
-- **Forest:** Friendly little cupids flutter between the trees.
-- **Carnival:** Butterfly flyers and a gently swinging boat run short, automatic rides.
-- **Heart balloon:** A fixed, slow tour goes around the island and returns to the launch clearing.
-- **Vehicles:** A little car and a tractor can be driven around the island paths.
-
-There are no timers, scores, or failure states. Paths and movement stay inside one small, walkable island.
-
 ## Project layout
 
-- `index.html` contains the app shell and loads scripts in order.
-- `js/core.js` owns the app namespace and shared geometry, interaction, and ride helpers.
-- `js/world.js`, `js/activities.js`, and `js/vehicles.js` each build one focused part of the world.
-- `js/main.js` owns input, movement, camera, and the frame loop.
+- `index.html` is the app shell and loads the scripts in order.
+- `js/core.js` holds shared shapes, collision, ground heights, interactables and effects, all on `window.G`.
+- `js/world.js`, `js/village.js`, `js/park.js`, `js/farm.js`, `js/forest.js`, `js/beach.js`, `js/nature.js` build the island areas.
+- `js/vehicles.js`, `js/horse.js`, `js/train.js` are the rides.
+- `js/player.js`, `js/camera.js`, `js/input.js`, `js/audio.js`, `js/daynight.js`, `js/hud.js`, `js/stars.js`, `js/main.js` handle Donny (the player character), camera, input, sound, day/night, the HUD and the main loop.
 - `lib/three.min.js` is the locally bundled Three.js r150 build (MIT).
-
-The app is independent today. Shared code or a launcher can be considered later without making this game depend on Donny's Life.

@@ -1,195 +1,245 @@
-// App setup, forgiving controls and the frame loop.
-(function (V) {
+// Donny's Life - setup and the main loop.
+(function (G) {
   'use strict';
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const params = new URLSearchParams(location.search);
+
+  // ---------- renderer, scene, camera, lights ----------
+  const renderer = new THREE.WebGLRenderer({ antialias: window.innerWidth * (window.devicePixelRatio || 1) <= 1400, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   document.getElementById('game').appendChild(renderer.domElement);
 
-  V.scene = new THREE.Scene();
-  V.scene.background = new THREE.Color('#a9ddff');
-  V.scene.fog = new THREE.Fog('#a9ddff', 95, 190);
-  V.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 400);
-  V.scene.add(new THREE.HemisphereLight('#ffffff', '#74a65d', 2.2));
-  const sun = new THREE.DirectionalLight('#fff0d4', 2.3);
-  sun.position.set(-35, 65, 36);
+  const scene = (G.scene = new THREE.Scene());
+  const sky = 0xffd3e8; // soft pink sky
+  scene.background = new THREE.Color(sky);
+  scene.fog = new THREE.Fog(sky, 60, 260);
+  const camera = (G.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, 900));
+
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x7fae5a, 2.1);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff4e0, 2.3);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.left = -80;
-  sun.shadow.camera.right = 80;
-  sun.shadow.camera.top = 80;
-  sun.shadow.camera.bottom = -80;
-  sun.shadow.camera.updateProjectionMatrix();
-  V.scene.add(sun);
+  sun.shadow.mapSize.set(2048, 2048);
+  const sc = sun.shadow.camera;
+  sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 200;
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+  scene.add(sun); scene.add(sun.target);
+  const SUN_OFF = new THREE.Vector3(40, 70, 25);
+  G.lights = { hemi, sun };
+  // the shadow box follows Donny in whole shadow-map texels, so shadows never crawl or shimmer
+  const SH_TEXEL = (sc.right - sc.left) / sun.shadow.mapSize.x;
+  const lDir = SUN_OFF.clone().normalize();
+  const lRight = new THREE.Vector3(0, 1, 0).cross(lDir).normalize();
+  const lUp = new THREE.Vector3().crossVectors(lDir, lRight).normalize();
+  const shT = new THREE.Vector3(), shP = new THREE.Vector3();
+  function snapShadow(px, pz) {
+    shP.set(px, 0, pz);
+    const u = Math.round(shP.dot(lRight) / SH_TEXEL) * SH_TEXEL;
+    const v = Math.round(shP.dot(lUp) / SH_TEXEL) * SH_TEXEL;
+    const w = shP.dot(lDir);
+    shT.copy(lRight).multiplyScalar(u).addScaledVector(lUp, v).addScaledVector(lDir, w);
+    sun.target.position.copy(shT);
+    sun.position.copy(shT).add(SUN_OFF);
+  }
 
-  function buildPlayer() {
-    const root = V.group(0, 0, 0);
-    const model = V.group(0, 0, 0, root);
-    V.ball(0.52, '#fff0d6', 0, 1.15, 0, model, [0.85, 1.15, 0.65]);
-    V.ball(0.43, '#f3c28d', 0, 2.1, -0.02, model);
-    V.ball(0.47, '#e95c86', 0, 1.05, 0.08, model, [0.96, 0.65, 0.8]);
-    const cap = V.ball(0.49, '#55aee0', 0, 2.37, 0, model, [1.1, 0.38, 1.05]);
-    cap.position.z = 0.03;
-    V.box(0.76, 0.12, 0.48, '#55aee0', 0, 2.18, -0.28, model);
-    V.heart('#fff6de', 0, 1.03, -0.39, model, [0.3, 0.3, 0.3]);
-    for (const sx of [-1, 1]) {
-      V.ball(0.06, '#382b39', sx * 0.15, 2.13, -0.39, model);
-      V.cylinder(0.11, 0.13, 0.62, '#f3c28d', sx * 0.57, 0.72, 0, model, 8);
-      V.cylinder(0.14, 0.14, 0.58, '#5577a6', sx * 0.22, 0.12, 0, model, 8);
+  // ---------- build the island ----------
+  G.fx.init();
+  G.world.buildBase();
+  G.player.build();
+  G.village.build();
+  G.park.build();
+  G.farm.build();
+  G.forest.build();
+  G.beach.build();
+  G.vehicles.build();
+  G.horse.build();
+  G.train.build();
+  G.valentine.build();
+  G.world.signs();
+  G.world.fillPaths();
+  G.world.scatterTrees();
+  G.world.scatterFlowers();
+  G.nature.build();
+  G.world.ambient();
+  G.stars.build();
+  G.cameraRig.init(camera);
+
+  // automatic distance culling for everything small enough, so far-off areas cost nothing.
+  // Landmarks (fog-free materials), big ground pieces, instanced meshes and self-managed things are kept.
+  const autoCull = [];
+  (function buildAutoCull() {
+    const managed = new Set(G.cullList.map((c) => c.obj));
+    G.stars.list.forEach((s) => managed.add(s.m));
+    G.fx.pool.forEach((p) => managed.add(p.m));
+    const box = new THREE.Box3(), sph = new THREE.Sphere();
+    for (const o of scene.children) {
+      if (managed.has(o) || o.isLight || o.isSprite || o.isInstancedMesh || o === G.player.root || o === G.player.blob) continue;
+      if (!o.isMesh && !o.isGroup) continue;
+      if (!o.visible) continue; // ghost trees etc. manage themselves
+      let landmark = false;
+      o.traverse((c) => { if (c.material && c.material.fog === false) landmark = true; });
+      if (landmark) continue;
+      box.setFromObject(o); box.getBoundingSphere(sph);
+      if (sph.radius > 40) continue;
+      autoCull.push({ o, ox: sph.center.x - o.position.x, oz: sph.center.z - o.position.z, r: sph.radius });
     }
-    return {
-      root,
-      pos: new THREE.Vector3(0, 0, 22),
-      yaw: 0,
-      jumpVelocity: 0,
-      riding: false,
-    };
-  }
+  })();
+  G.autoCull = autoCull;
+  G.daynight.init();
+  G.hud.init();
 
-  V.world.build();
-  V.player = buildPlayer();
-  V.activities.build();
-  V.vehiclesBuild();
+  // optional start position for testing: ?x=..&z=..&yaw=..
+  if (params.has('x')) G.player.teleport(+params.get('x'), +params.get('z'), +(params.get('yaw') || 0));
+  else G.player.teleport(G.SPAWN.x, G.SPAWN.z, G.SPAWN.yaw);
 
-  const keys = new Set(), pressed = new Set();
-  const allowedCodes = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'Enter', 'KeyE']);
-  function press(code) {
-    if (!keys.has(code)) pressed.add(code);
-    keys.add(code);
-  }
-  function release(code) { keys.delete(code); }
-  function isDown(...codes) { return codes.some((code) => keys.has(code)); }
-  function wasPressed(...codes) { return codes.some((code) => pressed.has(code)); }
+  // ---------- "press Enter" bubble ----------
+  const bubbleTex = G.iconTexture((ctx, s) => {
+    ctx.fillStyle = '#ffffff'; G.roundRect(ctx, 8, 8, s - 16, s - 16, 26); ctx.fill();
+    ctx.lineWidth = 8; ctx.strokeStyle = '#2f8fd8'; ctx.stroke();
+    // big "enter" arrow
+    ctx.strokeStyle = '#2f8fd8'; ctx.lineWidth = 14; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(s * 0.72, s * 0.28); ctx.lineTo(s * 0.72, s * 0.58); ctx.lineTo(s * 0.32, s * 0.58); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(s * 0.44, s * 0.44); ctx.lineTo(s * 0.3, s * 0.58); ctx.lineTo(s * 0.44, s * 0.72); ctx.stroke();
+  });
+  const bubble = G.sprite(bubbleTex, 1.5);
+  bubble.visible = false;
+  bubble.renderOrder = 10;
+  bubble.material.depthTest = false;
 
+  // ---------- start screen ----------
+  const overlay = document.getElementById('start');
   let started = false;
-  const startScreen = document.getElementById('start');
+  function goFullscreen() {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      el.requestFullscreen().then(lockKeys).catch(() => {});
+    } else lockKeys();
+  }
+  // Keyboard lock (Chrome, full screen only): browser shortcuts like Ctrl+W / Ctrl+N and a quick
+  // tap of Esc come to the game instead, where they are swallowed. Ctrl+Q still quits.
+  function lockKeys() {
+    if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock().catch(() => {});
+  }
   function start() {
     if (started) return;
     started = true;
     document.body.classList.add('started');
-    startScreen.classList.add('hide');
-    V.message('Let’s explore!');
+    overlay.classList.add('hide');
+    G.audio.start();
+    if (!params.has('nofs')) goFullscreen();
   }
-  startScreen.addEventListener('click', start);
-  window.addEventListener('keydown', (event) => {
+  G.input.anyKeyHandlers.push((e) => {
     if (!started) { start(); return; }
-    if (!allowedCodes.has(event.code)) return;
-    if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
-    press(event.code);
-  }, { passive: false });
-  window.addEventListener('keyup', (event) => release(event.code));
-  window.addEventListener('blur', () => { keys.clear(); pressed.clear(); });
-  document.querySelectorAll('[data-key]').forEach((button) => {
-    const code = button.dataset.key;
-    button.addEventListener('pointerdown', (event) => {
-      event.preventDefault();
-      button.setPointerCapture(event.pointerId);
-      press(code);
-    });
-    const up = () => release(code);
-    button.addEventListener('pointerup', up);
-    button.addEventListener('pointercancel', up);
-    button.addEventListener('lostpointercapture', up);
-    button.addEventListener('contextmenu', (event) => event.preventDefault());
+    // little hands sometimes hit Escape: jump back into fullscreen on the next key
+    if (e.key !== 'Escape' && !params.has('nofs') && !document.fullscreenElement) goFullscreen();
+    G.audio.start();
   });
+  overlay.addEventListener('click', start);
+  if (params.has('auto')) start();
 
-  function moveOnFoot(dt) {
-    const P = V.player;
-    const turn = (isDown('ArrowLeft', 'KeyA') ? 1 : 0) - (isDown('ArrowRight', 'KeyD') ? 1 : 0);
-    P.yaw += turn * dt * 2.4;
-    const forward = (isDown('ArrowUp', 'KeyW') ? 1 : 0) - (isDown('ArrowDown', 'KeyS') ? 1 : 0);
-    const speed = isDown('ShiftLeft', 'ShiftRight') ? 8 : 5.8;
-    const next = V.resolve(
-      P.pos.x - Math.sin(P.yaw) * forward * speed * dt,
-      P.pos.z - Math.cos(P.yaw) * forward * speed * dt,
-      0.52,
-    );
-    P.pos.x = next.x;
-    P.pos.z = next.z;
-    if (wasPressed('Space') && P.pos.y <= 0.01) P.jumpVelocity = 5.2;
-    P.jumpVelocity -= 12 * dt;
-    P.pos.y = Math.max(0, P.pos.y + P.jumpVelocity * dt);
-    if (P.pos.y === 0) P.jumpVelocity = 0;
-  }
-  function drive(dt) {
-    const vehicle = V.activeVehicle, P = V.player;
-    if (wasPressed('Enter', 'KeyE')) { V.exitVehicle(); return; }
-    const turn = (isDown('ArrowLeft', 'KeyA') ? 1 : 0) - (isDown('ArrowRight', 'KeyD') ? 1 : 0);
-    const forward = (isDown('ArrowUp', 'KeyW') ? 1 : 0) - (isDown('ArrowDown', 'KeyS') ? 1 : 0);
-    vehicle.yaw += turn * dt * 1.7 * (forward < 0 ? -1 : 1);
-    const next = V.resolve(
-      vehicle.x - Math.sin(vehicle.yaw) * forward * vehicle.speed * dt,
-      vehicle.z - Math.cos(vehicle.yaw) * forward * vehicle.speed * dt,
-      vehicle.radius,
-    );
-    vehicle.x = next.x;
-    vehicle.z = next.z;
-    vehicle.group.position.set(vehicle.x, 0, vehicle.z);
-    vehicle.group.rotation.y = vehicle.yaw;
-    P.pos.set(vehicle.x, 0, vehicle.z);
-    P.yaw = vehicle.yaw;
-  }
-  function nearestInteractable() {
-    if (V.ride || V.activeVehicle) return null;
-    const P = V.player;
-    let best = null, bestDistance = Infinity;
-    for (const item of V.interactables) {
-      if (item.enabled && !item.enabled()) continue;
-      const d = Math.hypot(P.pos.x - item.x, P.pos.z - item.z);
-      if (d < item.r && d < bestDistance) { best = item; bestDistance = d; }
-    }
-    return best;
-  }
-  function updatePrompt() {
-    const prompt = document.getElementById('prompt');
-    if (V.ride) { prompt.textContent = ''; return; }
-    if (V.activeVehicle) { prompt.textContent = '↵  Get out'; return; }
-    const item = nearestInteractable();
-    prompt.textContent = item ? `↵  ${item.label}` : '';
-    if (item && wasPressed('Enter', 'KeyE')) item.use();
-  }
-  function updateCamera(dt) {
-    const P = V.player;
-    const distance = V.activeVehicle ? 10 : 8.5;
-    const target = new THREE.Vector3(P.pos.x, P.pos.y + 1.25, P.pos.z);
-    const desired = new THREE.Vector3(
-      P.pos.x + Math.sin(P.yaw) * distance,
-      P.pos.y + 5.2,
-      P.pos.z + Math.cos(P.yaw) * distance,
-    );
-    V.camera.position.lerp(desired, 1 - Math.exp(-4 * dt));
-    V.camera.lookAt(target);
-  }
+  // ---------- HUD buttons ----------
+  const musicEl = document.getElementById('music');
+  function syncMusic() { musicEl.classList.toggle('off', !G.audio.musicOn); }
 
+  // ---------- main loop ----------
   const clock = new THREE.Clock();
+  let time = 0, cullT = 0;
+  const tmp = { x: 0, z: 0 };
   function frame() {
     requestAnimationFrame(frame);
-    const dt = Math.min(clock.getDelta(), 1 / 30);
-    V.time += dt;
+    const dt = Math.min(clock.getDelta(), 1 / 20);
+    time += dt;
+    const P = G.player, I = G.input;
+
     if (started) {
-      if (V.ride) V.updateRide(dt);
-      else if (V.activeVehicle) drive(dt);
-      else moveOnFoot(dt);
-      if (!V.ride && !V.activeVehicle) {
-        V.player.root.position.copy(V.player.pos);
-        V.player.root.rotation.y = V.player.yaw;
-      }
-      V.updaters.forEach((update) => update(dt, V.time));
-      updatePrompt();
-      updateCamera(dt);
+      if (I.wasPressed('home')) P.goHome();
+      if (I.wasPressed('music')) { G.audio.toggleMusic(); syncMusic(); }
+      if (I.wasPressed('night')) G.daynight.toggle();
     } else {
-      V.camera.position.set(0, 47, 84);
-      V.camera.lookAt(0, 0, 0);
+      I.endFrame(); // ignore input until the game starts
     }
-    pressed.clear();
-    renderer.render(V.scene, V.camera);
+
+    G.vehicles.update(dt, time);
+    G.horse.update(dt, time); // before Donny, so he sits in the saddle with no lag
+    P.update(dt);
+    G.train.update(dt);
+
+    // walk-into things
+    if (P.state === 'walk') {
+      for (const t of G.touchables) {
+        t._cd -= dt;
+        if (t._cd > 0) continue;
+        const dx = P.pos.x - t.x, dz = P.pos.z - t.z, rr = t.r + 0.5;
+        if (dx * dx + dz * dz < rr * rr && P.pos.y - G.heightAt(t.x, t.z) < (t.h || 2.5)) {
+          t._cd = t.cooldown;
+          t.onTouch(P);
+        }
+      }
+    }
+    // Enter things: show a bubble over the nearest one
+    let best = null, bestD = 1e9;
+    if (P.state === 'walk') {
+      for (const it of G.interactables) {
+        if (it.enabled && !it.enabled()) continue;
+        const d = Math.hypot(P.pos.x - it.x, P.pos.z - it.z);
+        if (d < it.r && d < bestD) { best = it; bestD = d; }
+      }
+    }
+    if (best) {
+      bubble.visible = true;
+      bubble.position.set(best.x, (best.y || 3) + G.heightAt(best.x, best.z) + Math.abs(Math.sin(time * 4)) * 0.35, best.z);
+      if (started && I.wasPressed('use')) { I.consume('use'); best.use(); bubble.visible = false; }
+    } else bubble.visible = false;
+
+    // everything else that moves
+    const px = P.pos.x, pz = P.pos.z;
+    for (const u of G.updaters) {
+      if (u.x !== undefined) { const dx = u.x - px, dz = u.z - pz; if (dx * dx + dz * dz > u.range * u.range) continue; }
+      u.fn(dt, time);
+    }
+    G.stars.update(dt, time);
+    G.fx.update(dt);
+    G.hud.update(dt, time);
+
+    // hide far away small things a few times a second
+    cullT -= dt;
+    if (cullT <= 0) {
+      cullT = 0.3;
+      for (const c of G.cullList) {
+        const dx = c.x - px, dz = c.z - pz;
+        c.obj.visible = dx * dx + dz * dz < c.dist * c.dist;
+      }
+      for (const c of autoCull) {
+        const dx = c.o.position.x + c.ox - px, dz = c.o.position.z + c.oz - pz;
+        const lim = 165 + c.r; // the compact island puts nearly everything within 200, so cull a bit closer
+        c.o.visible = dx * dx + dz * dz < lim * lim;
+      }
+    }
+
+    G.cameraRig.update(dt);
+    // the sun's shadow box follows Donny
+    snapShadow(px, pz);
+
+    if (started) I.endFrame();
+    renderer.render(scene, camera);
   }
+  // Compile every material before the first frame, including the far-off things the culling hides
+  // (they would otherwise compile the first time you walk into their area, which hitches the game).
+  (function warmUp() {
+    const hidden = [];
+    scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    renderer.compile(scene, camera);
+    for (const o of hidden) o.visible = false;
+  })();
   frame();
+
   window.addEventListener('resize', () => {
-    V.camera.aspect = window.innerWidth / window.innerHeight;
-    V.camera.updateProjectionMatrix();
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
-})(window.V);
+  G.renderer = renderer;
+  G.started = () => started;
+})(window.G);
