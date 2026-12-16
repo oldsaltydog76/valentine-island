@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#a9ddff">
+  <link rel="icon" href="data:,">
+  <title>Valentine Island</title>
+  <style>
+    :root { font-family: "Comic Sans MS", "Chalkboard SE", system-ui, sans-serif; color: #453b4b; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #a9ddff; }
+    body { user-select: none; -webkit-user-select: none; }
+    #game, #game canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #start {
+      position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 20px; text-align: center;
+      background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.82), rgba(235,163,203,.82));
+      transition: opacity .45s;
+    }
+    #start.hide { opacity: 0; pointer-events: none; }
+    h1 { margin: 0; color: #e65086; font-size: clamp(42px, 9vw, 100px); text-shadow: 0 5px #fff, 0 9px rgba(0,0,0,.12); }
+    #play { border: 0; border-radius: 50%; width: 112px; height: 112px; background: #54b86a; color: white; font-size: 46px; box-shadow: 0 7px #338846; }
+    #start p { margin: 0 18px; font-size: clamp(17px, 3vw, 24px); }
+    #prompt, #message {
+      position: fixed; z-index: 2; left: 50%; transform: translateX(-50%);
+      border: 4px solid white; border-radius: 24px; background: rgba(255,255,255,.92);
+      box-shadow: 0 4px rgba(0,0,0,.14); padding: 10px 18px; text-align: center;
+      font-size: clamp(16px, 2.2vw, 24px); font-weight: 700;
+    }
+    #prompt { bottom: max(22px, env(safe-area-inset-bottom)); min-width: 180px; }
+    #prompt:empty { display: none; }
+    #message { top: max(18px, env(safe-area-inset-top)); opacity: 0; transition: opacity .25s; pointer-events: none; }
+    #message.show { opacity: 1; }
+    #controls { position: fixed; inset: 0; z-index: 3; pointer-events: none; display: none; }
+    .pad, .actions { position: absolute; bottom: max(18px, env(safe-area-inset-bottom)); display: grid; gap: 8px; pointer-events: auto; }
+    .pad { left: max(16px, env(safe-area-inset-left)); grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(2, 54px); }
+    .actions { right: max(16px, env(safe-area-inset-right)); grid-template-columns: 64px; }
+    .control {
+      border: 3px solid white; border-radius: 18px; background: rgba(255,255,255,.78);
+      color: #53465b; font-size: 24px; font-weight: 800; touch-action: none;
+      box-shadow: 0 3px rgba(0,0,0,.12);
+    }
+    .pad [data-key="ArrowUp"] { grid-column: 2; }
+    .pad [data-key="ArrowLeft"] { grid-column: 1; grid-row: 2; }
+    .pad [data-key="ArrowDown"] { grid-column: 2; grid-row: 2; }
+    .pad [data-key="ArrowRight"] { grid-column: 3; grid-row: 2; }
+    .actions .control { width: 64px; height: 64px; border-radius: 50%; background: rgba(235,91,140,.82); color: white; }
+    body.started #controls { display: block; }
+    @media (pointer: fine) and (min-width: 900px) { #controls { display: none !important; } }
+    @media (max-height: 430px) {
+      .pad { grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 44px); }
+      .actions .control { width: 52px; height: 52px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <div id="message" aria-live="polite"></div>
+  <div id="prompt"></div>
+  <div id="controls" aria-label="Touch controls">
+    <div class="pad">
+      <button class="control" data-key="ArrowUp" aria-label="Forward">↑</button>
+      <button class="control" data-key="ArrowLeft" aria-label="Turn left">←</button>
+      <button class="control" data-key="ArrowDown" aria-label="Back">↓</button>
+      <button class="control" data-key="ArrowRight" aria-label="Turn right">→</button>
+    </div>
+    <div class="actions">
+      <button class="control" data-key="Space" aria-label="Jump">★</button>
+      <button class="control" data-key="Enter" aria-label="Play or ride">↵</button>
+    </div>
+  </div>
+  <div id="start">
+    <h1>Valentine Island</h1>
+    <button id="play" aria-label="Start game">▶</button>
+    <p>Press any key or tap to explore!</p>
+    <p>Arrows / WASD to walk · Space to jump · Enter to play</p>
+  </div>
+  <script src="lib/three.min.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/activities.js"></script>
+  <script src="js/vehicles.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
