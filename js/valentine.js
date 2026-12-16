@@ -26,10 +26,10 @@
   function spot(x, z, r) { return G.findFree(x, z, r || 1); }
 
   // a scripted ride that moves Donny with place(progress); it ends after `duration` seconds
-  function timedRide(duration, place, exit, onEnd) {
+  function timedRide(duration, place, exit, onEnd, cam) {
     const P = G.player;
     let t = 0;
-    const ride = {
+    const ride = Object.assign({
       exit, onEnd,
       camDist: 10, camHeight: 4,
       update(dt) {
@@ -40,7 +40,7 @@
         return t < duration;
       },
       cancel() { t = duration; },
-    };
+    }, cam || {});
     P.startRide(ride);
     return ride;
   }
@@ -171,7 +171,18 @@
   }
 
   // ---------- heart balloon tour ----------
+  // The route is one smooth closed curve (Catmull-Rom) from the pad out to a loop round the island,
+  // and back. Donny and the balloon move along it by distance, so the turns are gentle and the speed is even.
   function heartBalloon(x, z) {
+    const groundY = G.heightAt(x, z);
+    // landing pad: a cream disc with a rose ring and a little heart in the middle
+    const pad = G.disc(x, z, 5, 0xfff4f8, groundY + 0.03, 48);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(4.5, 5, 48), G.mat(ROSE));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(x, groundY + 0.05, z); ring.receiveShadow = true; G.scene.add(ring);
+    const padHeart = new THREE.Mesh(heartGeo, G.mat(ROSE));
+    padHeart.rotation.x = -Math.PI / 2; padHeart.scale.setScalar(1.6);
+    padHeart.position.set(x, groundY + 0.06, z); G.scene.add(padHeart);
+
     const group = G.group(x, z, 0);
     const balloon = heart(ROSE, group, 0, 8, 0, 1);
     balloon.scale.set(3.4, 4.2, 1.6);
@@ -179,18 +190,21 @@
     G.box(2.2, 1.35, 1.8, 0xb77b51, 0, 0.25, 0, group);
     const launch = { x, z };
 
-    // a loop over the whole island, high enough to clear the trees
-    const route = [];
-    for (let i = 0; i < 8; i++) route.push(G.polar(150, (i / 8) * G.TAU));
-    route.push(route[0]);
-    const seg = (k) => {
-      const scaled = k * (route.length - 1), i = Math.min(route.length - 2, Math.floor(scaled)), f = scaled - i;
-      return { a: route[i], b: route[i + 1], f };
-    };
+    // out from the pad, round the island at radius 150, and back to the pad
+    const ang0 = Math.atan2(x, -z);
+    const pts = [new THREE.Vector3(x, 0, z)];
+    for (let i = 0; i < 12; i++) {
+      const q = G.polar(150, ang0 + (i / 12) * G.TAU);
+      pts.push(new THREE.Vector3(q.x, 0, q.z));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+    const FLIGHT_Y = 12;
+    const at = new THREE.Vector3(), tan = new THREE.Vector3();
+
     let touring = false;
     G.onUpdate((dt, time) => {
       if (!touring) {
-        group.position.set(launch.x, G.heightAt(launch.x, launch.z) + Math.sin(time * 0.7) * 0.25, launch.z);
+        group.position.set(launch.x, groundY + Math.sin(time * 0.7) * 0.25, launch.z);
         balloon.rotation.y = Math.sin(time * 0.4) * 0.12;
       }
     }, x, z, 90);
@@ -200,17 +214,20 @@
       use() {
         touring = true;
         timedRide(40, (k, P) => {
-          const s = seg(k);
-          const px = s.a.x + (s.b.x - s.a.x) * s.f, pz = s.a.z + (s.b.z - s.a.z) * s.f;
-          P.pos.set(px, 12, pz);
-          P.yaw = Math.atan2(s.b.x - s.a.x, s.b.z - s.a.z);
-          group.position.set(px, 12 - 0.25, pz);
-          group.rotation.y = P.yaw;
+          curve.getPointAt(k, at);
+          curve.getTangentAt(k, tan);
+          const heading = Math.atan2(tan.x, tan.z);
+          P.pos.set(at.x, FLIGHT_Y, at.z);
+          P.yaw = heading;
+          group.position.set(at.x, FLIGHT_Y - 0.25, at.z);
+          group.rotation.y = heading;
+          // outside-in view: the camera sits out past the balloon and looks back at the island
+          P.ride.camYaw = Math.atan2(at.x, at.z);
         }, { x: launch.x, z: launch.z + 6, yaw: 0 }, () => {
           touring = false;
-          group.position.set(launch.x, 0, launch.z);
+          group.position.set(launch.x, groundY, launch.z);
           group.rotation.y = 0;
-        });
+        }, { camDist: 26, camHeight: 14 });
       },
     });
   }
@@ -231,11 +248,30 @@
     // carnival, east of the farm
     const fl = spot(170, -60, 9);
     flyerRide(fl.x, fl.z);
-    const sb = spot(170, 20, 6);
+    // the swinging boat: same clear strip between the ring path and the train track, a little way round from the pad
+    let sb = G.findFree(150, -20, 6);
+    for (let d = 0; d < 1.0; d += 0.04) {
+      let done = false;
+      for (const sg of [1, -1]) {
+        const q = G.polar(157, 1.7 + sg * d);
+        if (G.distToPath(q.x, q.z) >= 8 && G.isFree(q.x, q.z, 5)) { sb = q; done = true; break; }
+      }
+      if (done) break;
+    }
     swingBoat(sb.x, sb.z);
 
     // heart balloon launch, south-west of the town
-    const hb = spot(-60, 130, 7);
+    // the balloon pad: in the clear strip between the ring path and the train track, next to the flyers
+    let hb = G.findFree(160, -40, 7);
+    for (let d = 0; d < 1.2; d += 0.04) {
+      let done = false;
+      for (const sg of [1, -1]) {
+        const q = G.polar(157, 1.19 + sg * d);
+        if (G.distToPath(q.x, q.z) >= 9 && G.isFree(q.x, q.z, 6)) { hb = q; done = true; break; }
+      }
+      if (done) break;
+    }
     heartBalloon(hb.x, hb.z);
+    VAL.spots = { flyer: fl, boat: sb, balloon: hb };
   };
 })(window.G);
